@@ -26,11 +26,11 @@ async function api(url, body, method) {
     if (res.status === 401) { location.href = "/login"; }
     data = await res.json();
   } catch (e) {
-    toast("Server se connect nahi hua. Dobara try karein.");
+    toast("Could not reach the server. Please try again.");
     throw e;
   }
   if (!res.ok) {
-    toast(data.error || "Kuch galat hua. Dobara try karein.");
+    toast(data.error || "Something went wrong. Please try again.");
     throw new Error(data.error);
   }
   return data;
@@ -56,7 +56,7 @@ async function loadRegister() {
   rows = data;
   loadedKey = key;
   if (!rows.length) {
-    $("register").innerHTML = `<li class="empty">Is class me abhi koi student nahi hai. ${isAdmin ? "Students tab se add karein." : "Admin se add karwayein."}</li>`;
+    $("register").innerHTML = `<li class="empty">There are no students in this class yet. ${isAdmin ? "Add them in the Students tab." : "Ask the Admin to add them."}</li>`;
     return;
   }
   $("register").innerHTML = rows.map((s, i) => `
@@ -84,7 +84,7 @@ function updateMeter() {
 
 async function saveRegister() {
   if (loadedKey !== currentKey()) {
-    toast("Lecture details badal gayi hain. Marks check karke save karein.");
+    toast("Lecture details changed. Check the marks, then save.");
     return loadRegister();
   }
   $("saveBtn").disabled = true;
@@ -107,11 +107,11 @@ async function loadOverview() {
   $("ovTotals").innerHTML = `<div><b>${total}</b>Students</div><div class="p"><b>${sum("present")}</b>Present</div><div class="a"><b>${sum("absent")}</b>Absent</div><div class="l"><b>${sum("on_leave")}</b>Leave</div>`;
   $("ovLectures").innerHTML = list(d.lectures, (r) => `
     <div class="item"><div><b>${esc(r.standard)}, ${esc(r.lecture)}</b><small>${esc(r.batch)} batch. Saved by ${r.marked_by === "assistant" ? "Assistant" : "Admin"} at ${esc(r.marked_at.slice(11))}</small></div>
-    <div>P ${r.present}, A ${r.absent}, L ${r.on_leave}</div></div>`, "Is din ki attendance abhi nahi li gayi.");
+    <div>P ${r.present}, A ${r.absent}, L ${r.on_leave}</div></div>`, "No attendance has been taken for this date.");
   $("ovAbsent").innerHTML = list(d.absentees, (r) => `
     <div class="item"><div><b>${esc(r.name)}</b><small>${esc(r.standard)}, roll ${esc(r.roll_no)}, ${esc(r.lecture)}</small></div>
-    ${r.parent_phone ? `<a href="tel:${esc(r.parent_phone)}">Call parent</a>` : ""}</div>`, "Koi absent nahi.");
-  $("ovClasses").innerHTML = list(d.classes, (r) => `<div class="item"><div>${esc(r.standard)}</div><b>${r.students}</b></div>`, "Abhi koi student add nahi hua.");
+    ${r.parent_phone ? `<a href="tel:${esc(r.parent_phone)}">Call parent</a>` : ""}</div>`, "No absent students.");
+  $("ovClasses").innerHTML = list(d.classes, (r) => `<div class="item"><div>${esc(r.standard)}</div><b>${r.students}</b></div>`, "No students have been added yet.");
 }
 
 /* ---------- admin: students ---------- */
@@ -126,13 +126,13 @@ function drawStudents() {
   $("studentsList").innerHTML = list(shown, (s) => `
     <div class="item"><div><b>${esc(s.roll_no)}. ${esc(s.name)}</b><small>${esc(s.standard)}, ${esc(s.batch)}${s.parent_phone ? ", " + esc(s.parent_phone) : ""}</small></div>
     <div class="actions"><button class="btn small" data-edit="${s.id}">Edit</button><button class="btn small danger" data-del="${s.id}">Delete</button></div></div>`,
-    term ? "Is naam ya roll no ka koi student nahi mila." : "Abhi koi student add nahi hua.");
+    term ? "No student matches that name or roll number." : "No students have been added yet.");
 }
 
 function resetForm() {
   editingId = null;
   $("stuRoll").value = $("stuName").value = $("stuPhone").value = "";
-  $("formTitle").textContent = "Naya student";
+  $("formTitle").textContent = "New student";
   $("stuSubmit").textContent = "Add student";
   $("stuCancel").hidden = true;
 }
@@ -158,11 +158,11 @@ async function studentAction(event) {
   if (edit) {
     editingId = s.id;
     [["stuRoll", s.roll_no], ["stuName", s.name], ["stuStandard", s.standard], ["stuBatch", s.batch], ["stuPhone", s.parent_phone]].forEach(([id, v]) => ($(id).value = v));
-    $("formTitle").textContent = "Student edit karein";
+    $("formTitle").textContent = "Edit student";
     $("stuSubmit").textContent = "Save changes";
     $("stuCancel").hidden = false;
     $("studentForm").scrollIntoView({ block: "start" });
-  } else if (confirm(`'${s.name}' aur uska poora attendance record delete karein?`)) {
+  } else if (confirm(`Delete '${s.name}' and all of their attendance records?`)) {
     await api(`/api/students/${s.id}`, null, "DELETE");
     toast("Student deleted");
     if (editingId === s.id) resetForm();
@@ -175,7 +175,7 @@ const reportQuery = () => new URLSearchParams({ standard: $("repStandard").value
 
 async function loadReports() {
   const data = await api(`/api/reports?${reportQuery()}`);
-  $("reportsWrap").innerHTML = !data.length ? `<div class="empty">Is filter me koi student nahi hai.</div>` : `
+  $("reportsWrap").innerHTML = !data.length ? `<div class="empty">No students match these filters.</div>` : `
     <table><thead><tr><th>Roll</th><th>Name</th><th>Standard</th><th>Total</th><th>P</th><th>A</th><th>L</th><th>Attendance</th></tr></thead>
     <tbody>${data.map((r) => `<tr><td>${esc(r.roll_no)}</td><td>${esc(r.name)}</td><td>${esc(r.standard.replace("Standard ", ""))}</td><td>${r.total_lectures}</td><td>${r.present}</td><td>${r.absent}</td><td>${r.leave}</td>
     <td class="${r.total_lectures && r.percentage < 75 ? "low" : ""}">${r.total_lectures ? r.percentage + "%" : "-"}</td></tr>`).join("")}</tbody></table>`;

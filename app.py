@@ -95,7 +95,7 @@ def require_login():
             return jsonify({"error": "Please log in again."}), 401
         return redirect(url_for("login"))
     if role != "admin" and request.endpoint not in ASSISTANT_ENDPOINTS:
-        return jsonify({"error": "Yeh kaam sirf Admin kar sakta hai."}), 403
+        return jsonify({"error": "Only the Admin can do this."}), 403
     return None
 
 
@@ -282,7 +282,7 @@ def add_student():
     parent_phone = str(data.get("parent_phone", "")).strip()
 
     if not roll_no or not name:
-        return jsonify({"error": "Roll No aur Student Name zaroori hain."}), 400
+        return jsonify({"error": "Roll number and student name are required."}), 400
 
     conn = get_conn()
     try:
@@ -321,9 +321,9 @@ def update_student(student_id):
     data = request.get_json(silent=True) or {}
     fields = {k: str(data.get(k, "")).strip() for k in ("roll_no", "name", "standard", "batch", "parent_phone")}
     if not fields["roll_no"] or not fields["name"]:
-        return jsonify({"error": "Roll No aur Student Name zaroori hain."}), 400
+        return jsonify({"error": "Roll number and student name are required."}), 400
     if fields["standard"] not in DEFAULT_STANDARDS or fields["batch"] not in DEFAULT_BATCHES:
-        return jsonify({"error": "Standard ya Batch sahi nahi hai."}), 400
+        return jsonify({"error": "Standard or batch is not valid."}), 400
 
     conn = get_conn()
     try:
@@ -334,15 +334,15 @@ def update_student(student_id):
             (*fields.values(), student_id),
         )
         if cur.rowcount == 0:
-            return jsonify({"error": "Student nahi mila."}), 404
+            return jsonify({"error": "Student not found."}), 404
         conn.commit()
         return jsonify({"message": "Student updated."})
     except Exception as exc:
         conn.rollback()
         if "unique" in str(exc).lower() or "duplicate" in str(exc).lower():
-            return jsonify({"error": "Is class aur batch me yeh Roll No pehle se hai."}), 409
+            return jsonify({"error": "This roll number already exists in this standard and batch."}), 409
         app.logger.exception("Update failed")
-        return jsonify({"error": "Save nahi hua. Dobara try karein."}), 500
+        return jsonify({"error": "Could not save. Please try again."}), 500
     finally:
         conn.close()
 
@@ -446,10 +446,10 @@ def save_attendance():
     try:
         date.fromisoformat(att_date)
     except ValueError:
-        return jsonify({"error": "Date YYYY-MM-DD format me honi chahiye."}), 400
+        return jsonify({"error": "Date must be in YYYY-MM-DD format."}), 400
 
     if not records:
-        return jsonify({"error": "Save karne ke liye koi student record nahi hai."}), 400
+        return jsonify({"error": "There are no student records to save."}), 400
 
     counts = {"Present": 0, "Absent": 0, "Leave": 0}
     conn = get_conn()

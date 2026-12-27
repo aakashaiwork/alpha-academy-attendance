@@ -17,7 +17,7 @@
     <p>Attendance register</p>
     <form method="post" action="/login">
       <fieldset class="roles">
-        <legend>Kaun login kar raha hai?</legend>
+        <legend>Log in as</legend>
         <label><input type="radio" name="role" value="assistant" {% if role != 'admin' %}checked{% endif %} /><span>Assistant</span></label>
         <label><input type="radio" name="role" value="admin" {% if role == 'admin' %}checked{% endif %} /><span>Admin</span></label>
       </fieldset>

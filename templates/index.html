@@ -33,16 +33,16 @@
   <div id="toast" role="status" aria-live="polite"></div>
 
   <main class="page">
-    <div class="notice" id="storageBanner" hidden>Database connected nahi hai. Abhi ka data save nahi rahega.</div>
+    <div class="notice" id="storageBanner" hidden>No database is connected. Data entered now will not be kept.</div>
 
     {% if role == 'admin' %}
     <section id="tab-overview" class="view active">
       <div class="view-head">
-        <h2>Din ka hisaab</h2>
+        <h2>Daily summary</h2>
         <input type="date" id="ovDate" aria-label="Date" />
       </div>
       <div class="totals" id="ovTotals"></div>
-      <h3>Li gayi attendance</h3>
+      <h3>Attendance taken</h3>
       <div id="ovLectures" class="list"></div>
       <h3>Absent students</h3>
       <div id="ovAbsent" class="list"></div>
@@ -73,7 +73,7 @@
     {% if role == 'admin' %}
     <section id="tab-students" class="view">
       <form class="panel" id="studentForm">
-        <h2 id="formTitle">Naya student</h2>
+        <h2 id="formTitle">New student</h2>
         <div class="filters">
           <label class="field">Roll no<input id="stuRoll" required /></label>
           <label class="field">Student name<input id="stuName" required /></label>
@@ -90,7 +90,7 @@
         <h2>Students</h2>
         <select id="stuFilter" aria-label="Standard filter"></select>
       </div>
-      <input type="search" id="stuSearch" placeholder="Naam ya roll no se dhoondhein" aria-label="Search students" />
+      <input type="search" id="stuSearch" placeholder="Search by name or roll number" aria-label="Search students" />
       <div id="studentsList" class="list"></div>
     </section>
 
