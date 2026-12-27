@@ -57,5 +57,15 @@ python app.py
 ```
 Open `http://127.0.0.1:5000` in your browser.
 
-## Staff Login
-Set `APP_PASSWORD` (long, hard to guess) and `SECRET_KEY` (long random text) in Vercel **Settings → Environment Variables**, then redeploy. Without `APP_PASSWORD` the app stays locked. Locally: `APP_PASSWORD=choose-a-password python app.py`.
+## Logins and database
+Set these in Vercel **Settings → Environment Variables**, then redeploy:
+
+| Name | What it is |
+|---|---|
+| `ADMIN_PASSWORD` (or the older `APP_PASSWORD`) | Admin login, full access |
+| `ASSISTANT_PASSWORD` | Assistant login, attendance only |
+| `SECRET_KEY` | Any long random text |
+| `DATABASE_URL` | Supabase **Transaction pooler** connection string |
+
+Run `db/supabase.sql` once in the Supabase SQL editor before first use.
+Locally: `ADMIN_PASSWORD=a ASSISTANT_PASSWORD=b python app.py` (uses SQLite).

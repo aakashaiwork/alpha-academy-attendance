@@ -4,8 +4,8 @@
   "description": "Standard-wise student lecture and attendance portal",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f1f5f9",
-  "theme_color": "#1e3a8a",
+  "background_color": "#f3f5fa",
+  "theme_color": "#17245c",
   "icons": [
     {
       "src": "/static/icon-192.png",

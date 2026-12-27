@@ -53,12 +53,18 @@ SQLITE_PATH = (
 
 _DB_INITIALIZED = False
 
-# One shared staff password. Without it the app stays locked (nothing is public).
-APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
-# Cookie signing key. Changing the password also signs everyone out.
+# Two logins. Admin has full access; Assistant can only take attendance.
+# APP_PASSWORD is the older name for the admin password and still works.
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD") or os.environ.get("APP_PASSWORD", "")
+ASSISTANT_PASSWORD = os.environ.get("ASSISTANT_PASSWORD", "")
+ROLE_PASSWORDS = {"admin": ADMIN_PASSWORD, "assistant": ASSISTANT_PASSWORD}
+# Endpoints an assistant may call. Everything else is admin only.
+ASSISTANT_ENDPOINTS = {"index", "logout", "get_config", "get_attendance", "save_attendance"}
+
+# Cookie signing key. Changing a password also signs everyone out.
 app.secret_key = hashlib.sha256(
-    (os.environ.get("SECRET_KEY", "") + "|" + APP_PASSWORD).encode()
-).digest() if APP_PASSWORD else os.urandom(32)
+    "|".join([os.environ.get("SECRET_KEY", ""), ADMIN_PASSWORD, ASSISTANT_PASSWORD]).encode()
+).digest() if ADMIN_PASSWORD else os.urandom(32)
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
@@ -81,30 +87,35 @@ def csv_safe(value):
 
 @app.before_request
 def require_login():
-    if request.endpoint in ("login", "static"):
+    if request.endpoint in ("login", "static", "health"):
         return None
-    if session.get("staff"):
-        return None
-    if request.path.startswith("/api/"):
-        return jsonify({"error": "Please log in again."}), 401
-    return redirect(url_for("login"))
+    role = session.get("role")
+    if role not in ROLE_PASSWORDS:
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Please log in again."}), 401
+        return redirect(url_for("login"))
+    if role != "admin" and request.endpoint not in ASSISTANT_ENDPOINTS:
+        return jsonify({"error": "Yeh kaam sirf Admin kar sakta hai."}), 403
+    return None
 
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
     error = ""
-    if not APP_PASSWORD:
-        error = "APP_PASSWORD is not set on the server, so login is disabled."
+    role = request.form.get("role", "assistant")
+    if not ADMIN_PASSWORD:
+        error = "ADMIN_PASSWORD is not set on the server, so login is disabled."
     elif request.method == "POST":
+        expected = ROLE_PASSWORDS.get(role, "")
         entered = request.form.get("password", "")
-        if hmac.compare_digest(entered.encode(), APP_PASSWORD.encode()):
+        if expected and hmac.compare_digest(entered.encode(), expected.encode()):
             session.clear()
             session.permanent = True
-            session["staff"] = True
+            session["role"] = role
             return redirect(url_for("index"))
         time.sleep(1)  # slows down password guessing
         error = "Wrong password."
-    return render_template("login.html", error=error), (401 if error else 200)
+    return render_template("login.html", error=error, role=role), (401 if error else 200)
 
 
 @app.route("/logout", methods=["POST"])
@@ -118,7 +129,7 @@ def get_conn():
         url = DATABASE_URL
         if url.startswith("postgres://"):
             url = url.replace("postgres://", "postgresql://", 1)
-        conn = psycopg2.connect(url)
+        conn = psycopg2.connect(url, connect_timeout=10)
         return conn
     conn = sqlite3.connect(SQLITE_PATH)
     conn.row_factory = sqlite3.Row
@@ -131,62 +142,41 @@ def init_db():
     if _DB_INITIALIZED:
         return
 
+    if USE_POSTGRES:
+        _DB_INITIALIZED = True  # tables come from db/supabase.sql
+        return
+
     conn = get_conn()
     try:
         cur = conn.cursor()
-        if USE_POSTGRES:
-            cur.execute(
-                """
-                CREATE TABLE IF NOT EXISTS students (
-                    id SERIAL PRIMARY KEY,
-                    roll_no TEXT NOT NULL,
-                    name TEXT NOT NULL,
-                    standard TEXT NOT NULL,
-                    batch TEXT NOT NULL DEFAULT 'Morning',
-                    parent_phone TEXT DEFAULT '',
-                    UNIQUE(roll_no, standard, batch)
-                )
-                """
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS students (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                roll_no TEXT NOT NULL,
+                name TEXT NOT NULL,
+                standard TEXT NOT NULL,
+                batch TEXT NOT NULL DEFAULT 'Morning',
+                parent_phone TEXT DEFAULT '',
+                UNIQUE(roll_no, standard, batch)
             )
-            cur.execute(
-                """
-                CREATE TABLE IF NOT EXISTS attendance (
-                    id SERIAL PRIMARY KEY,
-                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-                    att_date TEXT NOT NULL,
-                    lecture TEXT NOT NULL DEFAULT 'General',
-                    status TEXT NOT NULL CHECK(status IN ('Present', 'Absent', 'Leave')),
-                    UNIQUE(student_id, att_date, lecture)
-                )
-                """
+            """
+        )
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS attendance (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_id INTEGER NOT NULL,
+                att_date TEXT NOT NULL,
+                lecture TEXT NOT NULL DEFAULT 'General',
+                status TEXT NOT NULL CHECK(status IN ('Present', 'Absent', 'Leave')),
+                marked_by TEXT NOT NULL DEFAULT '',
+                marked_at TEXT NOT NULL DEFAULT '',
+                FOREIGN KEY(student_id) REFERENCES students(id) ON DELETE CASCADE,
+                UNIQUE(student_id, att_date, lecture)
             )
-        else:
-            cur.execute(
-                """
-                CREATE TABLE IF NOT EXISTS students (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    roll_no TEXT NOT NULL,
-                    name TEXT NOT NULL,
-                    standard TEXT NOT NULL,
-                    batch TEXT NOT NULL DEFAULT 'Morning',
-                    parent_phone TEXT DEFAULT '',
-                    UNIQUE(roll_no, standard, batch)
-                )
-                """
-            )
-            cur.execute(
-                """
-                CREATE TABLE IF NOT EXISTS attendance (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    student_id INTEGER NOT NULL,
-                    att_date TEXT NOT NULL,
-                    lecture TEXT NOT NULL DEFAULT 'General',
-                    status TEXT NOT NULL CHECK(status IN ('Present', 'Absent', 'Leave')),
-                    FOREIGN KEY(student_id) REFERENCES students(id) ON DELETE CASCADE,
-                    UNIQUE(student_id, att_date, lecture)
-                )
-                """
-            )
+            """
+        )
         conn.commit()
         _DB_INITIALIZED = True
     finally:
@@ -210,9 +200,26 @@ def ensure_db():
     init_db()
 
 
+@app.route("/api/health")
+def health():
+    """Public: says only whether the database answers."""
+    try:
+        conn = get_conn()
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT COUNT(*) FROM students")
+            cur.fetchone()
+        finally:
+            conn.close()
+    except Exception:
+        app.logger.exception("Database check failed")
+        return jsonify({"database": "error"}), 503
+    return jsonify({"database": "ok", "storage": "postgres" if USE_POSTGRES else "sqlite"})
+
+
 @app.route("/")
 def index():
-    return render_template("index.html")
+    return render_template("index.html", role=session["role"])
 
 
 @app.route("/api/config")
@@ -309,6 +316,79 @@ def delete_student(student_id):
         conn.close()
 
 
+@app.route("/api/students/<int:student_id>", methods=["PUT"])
+def update_student(student_id):
+    data = request.get_json(silent=True) or {}
+    fields = {k: str(data.get(k, "")).strip() for k in ("roll_no", "name", "standard", "batch", "parent_phone")}
+    if not fields["roll_no"] or not fields["name"]:
+        return jsonify({"error": "Roll No aur Student Name zaroori hain."}), 400
+    if fields["standard"] not in DEFAULT_STANDARDS or fields["batch"] not in DEFAULT_BATCHES:
+        return jsonify({"error": "Standard ya Batch sahi nahi hai."}), 400
+
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        _exec(
+            cur,
+            "UPDATE students SET roll_no = ?, name = ?, standard = ?, batch = ?, parent_phone = ? WHERE id = ?",
+            (*fields.values(), student_id),
+        )
+        if cur.rowcount == 0:
+            return jsonify({"error": "Student nahi mila."}), 404
+        conn.commit()
+        return jsonify({"message": "Student updated."})
+    except Exception as exc:
+        conn.rollback()
+        if "unique" in str(exc).lower() or "duplicate" in str(exc).lower():
+            return jsonify({"error": "Is class aur batch me yeh Roll No pehle se hai."}), 409
+        app.logger.exception("Update failed")
+        return jsonify({"error": "Save nahi hua. Dobara try karein."}), 500
+    finally:
+        conn.close()
+
+
+@app.route("/api/overview")
+def overview():
+    day = request.args.get("date", "").strip() or today_ist().isoformat()
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        classes = _fetchall_dicts(
+            cur, "SELECT standard, COUNT(*) AS students FROM students GROUP BY standard"
+        )
+        lectures = _fetchall_dicts(
+            cur,
+            """
+            SELECT s.standard, s.batch, a.lecture,
+                   SUM(CASE WHEN a.status = 'Present' THEN 1 ELSE 0 END) AS present,
+                   SUM(CASE WHEN a.status = 'Absent' THEN 1 ELSE 0 END) AS absent,
+                   SUM(CASE WHEN a.status = 'Leave' THEN 1 ELSE 0 END) AS on_leave,
+                   MAX(a.marked_by) AS marked_by,
+                   MAX(a.marked_at) AS marked_at
+            FROM attendance a JOIN students s ON s.id = a.student_id
+            WHERE a.att_date = ?
+            GROUP BY s.standard, s.batch, a.lecture
+            ORDER BY MAX(a.marked_at) DESC
+            """,
+            (day,),
+        )
+        absentees = _fetchall_dicts(
+            cur,
+            """
+            SELECT s.roll_no, s.name, s.standard, s.batch, s.parent_phone, a.lecture
+            FROM attendance a JOIN students s ON s.id = a.student_id
+            WHERE a.att_date = ? AND a.status = 'Absent'
+            ORDER BY s.standard, s.batch, s.name
+            """,
+            (day,),
+        )
+    finally:
+        conn.close()
+    order = {name: i for i, name in enumerate(DEFAULT_STANDARDS)}
+    classes.sort(key=lambda r: order.get(r["standard"], 99))
+    return jsonify({"date": day, "classes": classes, "lectures": lectures, "absentees": absentees})
+
+
 @app.route("/api/attendance", methods=["GET"])
 def get_attendance():
     standard = request.args.get("standard", DEFAULT_STANDARDS[0]).strip()
@@ -348,6 +428,9 @@ def get_attendance():
     try:
         cur = conn.cursor()
         rows = _fetchall_dicts(cur, query, params)
+        if session["role"] != "admin":
+            for row in rows:
+                row.pop("parent_phone", None)
         return jsonify(rows)
     finally:
         conn.close()
@@ -381,12 +464,14 @@ def save_attendance():
             _exec(
                 cur,
                 """
-                INSERT INTO attendance (student_id, att_date, lecture, status)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO attendance (student_id, att_date, lecture, status, marked_by, marked_at)
+                VALUES (?, ?, ?, ?, ?, ?)
                 ON CONFLICT(student_id, att_date, lecture)
-                DO UPDATE SET status = excluded.status
+                DO UPDATE SET status = excluded.status,
+                              marked_by = excluded.marked_by,
+                              marked_at = excluded.marked_at
                 """,
-                (sid, att_date, lecture, status),
+                (sid, att_date, lecture, status, session["role"], datetime.now(IST).strftime("%Y-%m-%d %H:%M")),
             )
         conn.commit()
         return jsonify({"message": "Attendance saved!", "counts": counts})
