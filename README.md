@@ -12,15 +12,12 @@ A **mobile-first web application** built with **Python (Flask)** designed for **
 ## Project Structure
 ```text
 alpha-academy-web/
-├── api/
-│   └── index.py          # Vercel Python serverless entrypoint
 ├── static/
 │   └── manifest.json     # Mobile PWA manifest
 ├── templates/
 │   └── index.html        # Mobile-first web UI
 ├── app.py                # Flask backend + REST API + DB layer
 ├── requirements.txt      # Flask + psycopg2-binary
-├── vercel.json           # Vercel routing config
 └── .gitignore
 ```
 
@@ -37,7 +34,7 @@ git push -u origin main
 ## 2. Deploy on Vercel (Cloud)
 1. Go to [vercel.com](https://vercel.com) and sign in with your **GitHub** account.
 2. Click **Add New → Project** and import your `alpha-academy-attendance` repository.
-3. Click **Deploy** (Vercel automatically detects Python using `vercel.json`, `api/index.py`, and `requirements.txt`).
+3. Click **Deploy** (Vercel automatically detects Python using `app.py` and `requirements.txt`).
 
 ## 3. Connect Permanent Cloud Database (Important!)
 Vercel serverless functions reset temporary `/tmp` files. To keep your attendance data permanently:
