@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1e3a8a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="icon" href="/static/icon-192.png" />
+  <link rel="apple-touch-icon" href="/static/icon-180.png" />
+  <title>Alpha Academy — Attendance App</title>
+  <style>
+    :root {
+      --primary: #1e3a8a;
+      --primary-light: #3b82f6;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --present: #16a34a;
+      --present-bg: #dcfce7;
+      --absent: #dc2626;
+      --absent-bg: #fee2e2;
+      --leave: #d97706;
+      --leave-bg: #fef3c7;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 84px;
+    }
+
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 16px 16px 14px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.16);
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    header p {
+      margin: 3px 0 0;
+      font-size: 0.78rem;
+      color: #bfdbfe;
+    }
+
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 12px;
+    }
+
+    .storage-banner {
+      display: none;
+      background: #fffbeb;
+      border: 1px solid #fcd34d;
+      color: #92400e;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.8rem;
+      margin-bottom: 12px;
+      line-height: 1.4;
+    }
+
+    .storage-banner.show { display: block; }
+
+    .card {
+      background: var(--card);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
+      border: 1px solid var(--border);
+    }
+
+    .card-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      margin: 0 0 10px;
+      color: var(--text);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    @media (max-width: 420px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    label {
+      display: block;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      font-size: 0.92rem;
+      background: #fff;
+      color: var(--text);
+      outline: none;
+    }
+
+    input:focus, select:focus {
+      border-color: var(--primary-light);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.08s ease, opacity 0.15s ease;
+    }
+
+    button:active { transform: scale(0.98); }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      flex: 1;
+    }
+
+    .btn-success {
+      background: var(--present);
+      color: #fff;
+      flex: 1;
+    }
+
+    .btn-secondary {
+      background: #e2e8f0;
+      color: #1e293b;
+      flex: 1;
+    }
+
+    .btn-danger {
+      background: var(--absent-bg);
+      color: var(--absent);
+      padding: 6px 10px;
+      font-size: 0.78rem;
+    }
+
+    .student-item {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 8px;
+      background: #fff;
+    }
+
+    .student-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      gap: 8px;
+    }
+
+    .student-name {
+      font-weight: 700;
+      font-size: 0.96rem;
+    }
+
+    .student-meta {
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .status-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .status-btn {
+      padding: 9px 6px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+
+    .status-btn.active-Present {
+      background: var(--present-bg);
+      border-color: var(--present);
+      color: var(--present);
+    }
+
+    .status-btn.active-Absent {
+      background: var(--absent-bg);
+      border-color: var(--absent);
+      color: var(--absent);
+    }
+
+    .status-btn.active-Leave {
+      background: var(--leave-bg);
+      border-color: var(--leave);
+      color: var(--leave);
+    }
+
+    .save-bar {
+      position: sticky;
+      bottom: 66px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.1);
+    }
+
+    .summary-pills {
+      display: flex;
+      gap: 6px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      padding: 4px 8px;
+      border-radius: 999px;
+    }
+    .pill-p { background: var(--present-bg); color: var(--present); }
+    .pill-a { background: var(--absent-bg); color: var(--absent); }
+    .pill-l { background: var(--leave-bg); color: var(--leave); }
+
+    .report-table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.83rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 9px 8px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    th {
+      background: #f8fafc;
+      font-weight: 700;
+      color: var(--muted);
+      font-size: 0.75rem;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      padding: 24px 12px;
+      font-size: 0.88rem;
+    }
+
+    .tab-view { display: none; }
+    .tab-view.active { display: block; }
+
+    nav.bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: #ffffff;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      height: 60px;
+      z-index: 30;
+    }
+
+    nav.bottom-nav button {
+      border-radius: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.75rem;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      padding: 4px;
+    }
+
+    nav.bottom-nav button.active {
+      color: var(--primary);
+    }
+
+    .nav-icon { font-size: 1.15rem; }
+
+    .toast {
+      position: fixed;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      z-index: 50;
+      max-width: 90%;
+      text-align: center;
+    }
+
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Alpha Academy</h1>
+    <p>Standard-Wise Lecture &amp; Attendance Web App</p>
+    <form method="post" action="/logout" style="position:absolute; right:12px; top:16px; margin:0;">
+      <button type="submit" style="background:rgba(255,255,255,.15); color:#fff; padding:6px 12px; font-size:.78rem;">Log out</button>
+    </form>
+  </header>
+
+  <div class="toast" id="toast"></div>
+
+  <main class="container">
+    <div class="storage-banner" id="storageBanner">
+      <strong>Demo Storage Mode (Temporary):</strong> Vercel par permanent data save karne ke liye Project Settings &rarr; Environment Variables me <code>DATABASE_URL</code> (Neon / Supabase / Vercel Postgres) add karein.
+    </div>
+
+    <!-- TAB 1: TAKE ATTENDANCE -->
+    <section id="tab-attendance" class="tab-view active">
+      <div class="card">
+        <h2 class="card-title">Lecture Details</h2>
+        <div class="grid-2">
+          <div>
+            <label for="attStandard">Standard</label>
+            <select id="attStandard"></select>
+          </div>
+          <div>
+            <label for="attBatch">Batch</label>
+            <select id="attBatch"></select>
+          </div>
+          <div>
+            <label for="attDate">Date</label>
+            <input type="date" id="attDate" />
+          </div>
+          <div>
+            <label for="attLecture">Lecture / Subject</label>
+            <input type="text" id="attLecture" value="General" placeholder="e.g. Maths, Science" />
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn-secondary" onclick="markAll('Present')">All Present</button>
+          <button class="btn-secondary" onclick="markAll('Absent')">All Absent</button>
+          <button class="btn-primary" onclick="loadAttendance()">Load</button>
+        </div>
+      </div>
+
+      <div id="attendanceList"></div>
+
+      <div class="save-bar" id="saveBar" style="display:none;">
+        <div class="summary-pills" id="attPills"></div>
+        <button class="btn-success" style="flex:0 0 auto; padding:10px 18px;" onclick="saveAttendance()">Save</button>
+      </div>
+    </section>
+
+    <!-- TAB 2: MANAGE STUDENTS -->
+    <section id="tab-students" class="tab-view">
+      <div class="card">
+        <h2 class="card-title">Add New Student</h2>
+        <div class="grid-2">
+          <div>
+            <label for="stuRoll">Roll No</label>
+            <input type="text" id="stuRoll" placeholder="e.g. 1" />
+          </div>
+          <div>
+            <label for="stuName">Student Name</label>
+            <input type="text" id="stuName" placeholder="Full Name" />
+          </div>
+          <div>
+            <label for="stuStandard">Standard</label>
+            <select id="stuStandard"></select>
+          </div>
+          <div>
+            <label for="stuBatch">Batch</label>
+            <select id="stuBatch"></select>
+          </div>
+        </div>
+        <div style="margin-top:10px;">
+          <label for="stuPhone">Parent Phone (Optional)</label>
+          <input type="tel" id="stuPhone" placeholder="e.g. 9876543210" />
+        </div>
+        <div class="btn-row">
+          <button class="btn-primary" onclick="addStudent()">+ Add Student</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+          <h2 class="card-title" style="margin:0;">Students List</h2>
+          <select id="stuFilterStandard" style="width:auto; padding:6px 10px; font-size:0.8rem;" onchange="loadStudents()"></select>
+        </div>
+        <div id="studentsList"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: REPORTS -->
+    <section id="tab-reports" class="tab-view">
+      <div class="card">
+        <h2 class="card-title">Monthly Report &amp; Export</h2>
+        <div class="grid-2">
+          <div>
+            <label for="repStandard">Standard</label>
+            <select id="repStandard"></select>
+          </div>
+          <div>
+            <label for="repBatch">Batch</label>
+            <select id="repBatch"></select>
+          </div>
+        </div>
+        <div style="margin-top:10px;">
+          <label for="repMonth">Month</label>
+          <input type="month" id="repMonth" />
+        </div>
+        <div class="btn-row">
+          <button class="btn-primary" onclick="loadReports()">Show Report</button>
+          <button class="btn-success" onclick="exportCSV()">Export CSV</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="report-table-wrap" id="reportsWrap"></div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav">
+    <button class="active" data-tab="attendance" onclick="switchTab('attendance', this)">
+      <span class="nav-icon">&#9989;</span>
+      <span>Attendance</span>
+    </button>
+    <button data-tab="students" onclick="switchTab('students', this)">
+      <span class="nav-icon">&#128101;</span>
+      <span>Students</span>
+    </button>
+    <button data-tab="reports" onclick="switchTab('reports', this)">
+      <span class="nav-icon">&#128202;</span>
+      <span>Reports</span>
+    </button>
+  </nav>
+
+  <script>
+    let attendanceData = [];
+    let loadedKey = null;   // date/lecture/class the marks on screen belong to
+    let loadSeq = 0;
+
+    function currentKey() {
+      return JSON.stringify([
+        document.getElementById("attStandard").value,
+        document.getElementById("attBatch").value,
+        document.getElementById("attDate").value,
+        document.getElementById("attLecture").value.trim() || "General",
+      ]);
+    }
+
+    async function api(url, options) {
+      const res = await fetch(url, options);
+      if (res.status === 401) {
+        window.location.href = "/login";
+        throw new Error("Logged out");
+      }
+      return res;
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    function fillSelect(el, items, includeAllLabel) {
+      el.innerHTML = "";
+      if (includeAllLabel) {
+        const opt = document.createElement("option");
+        opt.value = "All";
+        opt.textContent = includeAllLabel;
+        el.appendChild(opt);
+      }
+      items.forEach(v => {
+        const opt = document.createElement("option");
+        opt.value = v;
+        opt.textContent = v;
+        el.appendChild(opt);
+      });
+    }
+
+    function switchTab(tab, btn) {
+      document.querySelectorAll(".tab-view").forEach(s => s.classList.remove("active"));
+      document.querySelectorAll("nav.bottom-nav button").forEach(b => b.classList.remove("active"));
+      document.getElementById(`tab-${tab}`).classList.add("active");
+      btn.classList.add("active");
+      if (tab === "attendance") loadAttendance();
+      if (tab === "students") loadStudents();
+      if (tab === "reports") loadReports();
+    }
+
+    async function init() {
+      const res = await api("/api/config");
+      const cfg = await res.json();
+
+      if (cfg.storage === "sqlite_temp") {
+        document.getElementById("storageBanner").classList.add("show");
+      }
+
+      fillSelect(document.getElementById("attStandard"), cfg.standards);
+      fillSelect(document.getElementById("attBatch"), cfg.batches, "All");
+      document.getElementById("attDate").value = cfg.today;
+
+      fillSelect(document.getElementById("stuStandard"), cfg.standards);
+      fillSelect(document.getElementById("stuBatch"), cfg.batches);
+      fillSelect(document.getElementById("stuFilterStandard"), cfg.standards, "All Standards");
+
+      fillSelect(document.getElementById("repStandard"), cfg.standards, "All Standards");
+      fillSelect(document.getElementById("repBatch"), cfg.batches, "All");
+      document.getElementById("repMonth").value = cfg.month;
+
+      document.getElementById("attStandard").addEventListener("change", loadAttendance);
+      document.getElementById("attBatch").addEventListener("change", loadAttendance);
+      document.getElementById("attDate").addEventListener("change", loadAttendance);
+      document.getElementById("attLecture").addEventListener("change", loadAttendance);
+      document.getElementById("attLecture").addEventListener("input", () => {
+        document.getElementById("saveBar").style.display = "none";
+      });
+
+      await loadAttendance();
+    }
+
+    function updateAttPills() {
+      let p = 0, a = 0, l = 0;
+      attendanceData.forEach(r => {
+        if (r.status === "Present") p++;
+        else if (r.status === "Absent") a++;
+        else if (r.status === "Leave") l++;
+      });
+      document.getElementById("attPills").innerHTML =
+        `<span class="pill pill-p">P: ${p}</span>` +
+        `<span class="pill pill-a">A: ${a}</span>` +
+        `<span class="pill pill-l">L: ${l}</span>`;
+    }
+
+    function setStudentStatus(idx, status) {
+      attendanceData[idx].status = status;
+      const row = document.getElementById(`stu-row-${idx}`);
+      row.querySelectorAll(".status-btn").forEach(b => {
+        b.classList.remove("active-Present", "active-Absent", "active-Leave");
+        if (b.dataset.status === status) b.classList.add(`active-${status}`);
+      });
+      updateAttPills();
+    }
+
+    function markAll(status) {
+      attendanceData.forEach((_, idx) => setStudentStatus(idx, status));
+    }
+
+    async function loadAttendance() {
+      const std = document.getElementById("attStandard").value;
+      const batch = document.getElementById("attBatch").value;
+      const dt = document.getElementById("attDate").value;
+      const lecture = document.getElementById("attLecture").value.trim() || "General";
+
+      const params = new URLSearchParams({ standard: std, batch, date: dt, lecture });
+      const key = currentKey();
+      const seq = ++loadSeq;
+      loadedKey = null;
+      document.getElementById("saveBar").style.display = "none";
+      const res = await api(`/api/attendance?${params}`);
+      const rows = await res.json();
+      if (seq !== loadSeq) return;   // a newer load has started
+      attendanceData = rows;
+      loadedKey = key;
+
+      const container = document.getElementById("attendanceList");
+      const saveBar = document.getElementById("saveBar");
+
+      if (!attendanceData.length) {
+        container.innerHTML = `<div class="card empty-state">Is Standard (${std}) me koi student nahi hai. Pehle <b>Students</b> tab se student add karein.</div>`;
+        saveBar.style.display = "none";
+        return;
+      }
+
+      container.innerHTML = attendanceData.map((s, idx) => `
+        <div class="student-item" id="stu-row-${idx}">
+          <div class="student-top">
+            <div>
+              <div class="student-name">${escapeHtml(s.roll_no)}. ${escapeHtml(s.name)}</div>
+              <div class="student-meta">${escapeHtml(s.standard)} &bull; ${escapeHtml(s.batch)} ${s.is_saved ? "&bull; &#10004; Saved" : ""}</div>
+            </div>
+          </div>
+          <div class="status-group">
+            ${["Present", "Absent", "Leave"].map(st => `
+              <button
+                type="button"
+                class="status-btn ${s.status === st ? `active-${st}` : ""}"
+                data-status="${st}"
+                onclick="setStudentStatus(${idx}, '${st}')"
+              >${st}</button>
+            `).join("")}
+          </div>
+        </div>
+      `).join("");
+
+      saveBar.style.display = "flex";
+      updateAttPills();
+    }
+
+    async function saveAttendance() {
+      if (!attendanceData.length) return;
+      if (loadedKey !== currentKey()) {
+        showToast("Lecture details changed. Check the marks, then save.");
+        await loadAttendance();
+        return;
+      }
+      const dt = document.getElementById("attDate").value;
+      const lecture = document.getElementById("attLecture").value.trim() || "General";
+      const payload = {
+        date: dt,
+        lecture,
+        records: attendanceData.map(r => ({ student_id: r.student_id, status: r.status })),
+      };
+      const res = await api("/api/attendance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Save failed");
+        return;
+      }
+      showToast(`Saved! P:${data.counts.Present} A:${data.counts.Absent} L:${data.counts.Leave}`);
+      await loadAttendance();
+    }
+
+    async function addStudent() {
+      const roll_no = document.getElementById("stuRoll").value.trim();
+      const name = document.getElementById("stuName").value.trim();
+      const standard = document.getElementById("stuStandard").value;
+      const batch = document.getElementById("stuBatch").value;
+      const parent_phone = document.getElementById("stuPhone").value.trim();
+
+      if (!roll_no || !name) {
+        showToast("Roll No aur Name zaroori hain.");
+        return;
+      }
+
+      const res = await api("/api/students", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ roll_no, name, standard, batch, parent_phone }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Could not add student");
+        return;
+      }
+      document.getElementById("stuRoll").value = "";
+      document.getElementById("stuName").value = "";
+      document.getElementById("stuPhone").value = "";
+      showToast("Student added!");
+      await loadStudents();
+    }
+
+    async function loadStudents() {
+      const std = document.getElementById("stuFilterStandard").value;
+      const params = new URLSearchParams({ standard: std });
+      const res = await api(`/api/students?${params}`);
+      const rows = await res.json();
+      const container = document.getElementById("studentsList");
+
+      if (!rows.length) {
+        container.innerHTML = `<div class="empty-state">Abhi koi student add nahi kiya gaya hai.</div>`;
+        return;
+      }
+
+      container.innerHTML = rows.map(s => `
+        <div class="student-item" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <div>
+            <div class="student-name">${escapeHtml(s.roll_no)}. ${escapeHtml(s.name)}</div>
+            <div class="student-meta">${escapeHtml(s.standard)} &bull; ${escapeHtml(s.batch)} ${s.parent_phone ? "&bull; " + escapeHtml(s.parent_phone) : ""}</div>
+          </div>
+          <button class="btn-danger" data-id="${s.id}" data-name="${escapeHtml(s.name)}" onclick="deleteStudent(Number(this.dataset.id), this.dataset.name)">Delete</button>
+        </div>
+      `).join("");
+    }
+
+    async function deleteStudent(id, name) {
+      if (!confirm(`Delete '${name}' and all attendance records?`)) return;
+      const res = await api(`/api/students/${id}`, { method: "DELETE" });
+      if (res.ok) {
+        showToast("Student deleted");
+        await loadStudents();
+      }
+    }
+
+    async function loadReports() {
+      const std = document.getElementById("repStandard").value;
+      const batch = document.getElementById("repBatch").value;
+      const month = document.getElementById("repMonth").value;
+      const params = new URLSearchParams({ standard: std, batch, month });
+      const res = await api(`/api/reports?${params}`);
+      const rows = await res.json();
+      const wrap = document.getElementById("reportsWrap");
+
+      if (!rows.length) {
+        wrap.innerHTML = `<div class="empty-state">Is filter ke liye koi report data nahi hai.</div>`;
+        return;
+      }
+
+      wrap.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Roll</th>
+              <th>Name</th>
+              <th>Std</th>
+              <th>Total</th>
+              <th>P</th>
+              <th>A</th>
+              <th>L</th>
+              <th>%</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map(r => `
+              <tr>
+                <td>${escapeHtml(r.roll_no)}</td>
+                <td><b>${escapeHtml(r.name)}</b></td>
+                <td>${escapeHtml(r.standard.replace("Standard ", "Std "))}</td>
+                <td>${r.total_lectures}</td>
+                <td style="color:#16a34a;font-weight:700;">${r.present}</td>
+                <td style="color:#dc2626;font-weight:700;">${r.absent}</td>
+                <td style="color:#d97706;font-weight:700;">${r.leave}</td>
+                <td><b>${r.percentage}%</b></td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function exportCSV() {
+      const std = document.getElementById("repStandard").value;
+      const batch = document.getElementById("repBatch").value;
+      const month = document.getElementById("repMonth").value;
+      const params = new URLSearchParams({ standard: std, batch, month });
+      window.location.href = `/api/reports/export?${params}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    init();
+  </script>
+</body>
+</html>
