@@ -607,13 +607,6 @@ def build_report(args):
         if chosen != "All":
             conditions.append(f"{column} = ?")
             params.append(chosen)
-    course = args.get("course", "All")
-    if course in ("Science", "Commerce"):
-        conditions.append("s.standard LIKE ?")
-        params.append(f"%({course})")
-    elif course == "School":
-        conditions.append("s.standard NOT LIKE ? AND s.standard NOT LIKE ?")
-        params.extend(["%(Science)", "%(Commerce)"])
     status = args.get("students", "All")
     if status == "current":
         conditions.append("s.left_on = ''")

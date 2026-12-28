@@ -86,7 +86,7 @@ function applyLists(cfg) {
   if (!isAdmin) return;
   refill($("stuStandard"), cfg.standards);
   refill($("stuFilter"), cfg.report_standards, "All standards");
-  refill($("repStandard"), cfg.report_standards, "All standards");
+  refill($("repStandard"), cfg.report_standards, "All courses");
   refill($("repLecture"), cfg.lectures, "All subjects");
   [["standard", cfg.standards], ["subject", cfg.subjects]].forEach(([kind, names]) => {
     $(`${kind}Chips`).innerHTML = names.map((n) => (kind === "subject" && n === "General"
@@ -325,7 +325,7 @@ const periodChosen = () => document.querySelector("[name=period]:checked").value
 const reportQuery = () => query({
   period: periodChosen(),
   value: $({ day: "repDay", month: "repMonth", year: "repYear" }[periodChosen()]).value,
-  course: $("repCourse").value, standard: $("repStandard").value, batch: $("repBatch").value,
+  standard: $("repStandard").value, batch: $("repBatch").value,
   lecture: $("repLecture").value, students: $("repStudents").value, q: $("repName").value,
 });
 
