@@ -189,3 +189,12 @@ body.login{min-height:100vh;background:var(--night);color:#fff;display:grid;plac
 .roles legend{float:none;padding:0}
 .roles span{background:#eceafa}
 .roles input:checked+span{background:var(--grad);color:#fff}
+
+/* standards and subjects */
+.manage{max-width:640px}
+.addform{display:flex;gap:8px;align-items:center}
+.addform input{margin:0;flex:1;min-width:0}
+.chips{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{display:flex;align-items:center;gap:6px;background:#eceafa;border-radius:12px;padding:4px 4px 4px 12px;font-weight:600;animation:pop .35s var(--spring)}
+.chips li.fixed{padding:8px 12px}
+.chips button{width:32px;height:32px;border:0;border-radius:9px;background:var(--card);color:var(--absent);font-size:1.15rem;cursor:pointer}

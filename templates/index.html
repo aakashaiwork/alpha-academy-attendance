@@ -25,7 +25,7 @@
       <button data-tab="students"><svg viewBox="0 0 24 24"><path d="M16 20v-2a4 4 0 00-4-4H7a4 4 0 00-4 4v2M9.500 10a3.500 3.500 0 100-7 3.500 3.500 0 000 7M21 20v-2a4 4 0 00-3-3.900M15.500 3.100a3.500 3.500 0 010 6.800"/></svg>Students</button>
       <button data-tab="reports"><svg viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 16v-5M13 16V8M18 16v-7"/></svg>Reports</button>
       {% endif %}
-      <button data-tab="account"><svg viewBox="0 0 24 24"><path d="M6 11V8a6 6 0 0112 0v3M5 11h14v9H5zM12 14v3"/></svg>Account</button>
+      <button data-tab="account"><svg viewBox="0 0 24 24"><path d="M6 11V8a6 6 0 0112 0v3M5 11h14v9H5zM12 14v3"/></svg>{{ 'Settings' if role == 'admin' else 'Account' }}</button>
     </nav>
   </aside>
 
@@ -58,8 +58,7 @@
         <label class="field">Standard<select id="attStandard"></select></label>
         <label class="field">Batch<select id="attBatch"></select></label>
         <label class="field">Date<input type="date" id="attDate" /></label>
-        <label class="field">Lecture / subject<input type="text" id="attLecture" value="General" list="lectureList" /></label>
-        <datalist id="lectureList"></datalist>
+        <label class="field">Subject<select id="attLecture"></select></label>
       </div>
       <div class="bulk" id="bulk" hidden>
         <p id="sheetState"></p>
@@ -106,7 +105,7 @@
           <label class="field">Course<select id="repCourse"><option value="All">All courses</option><option value="School">School (Std 8 to 10)</option><option>Science</option><option>Commerce</option></select></label>
           <label class="field">Standard<select id="repStandard"></select></label>
           <label class="field">Batch<select id="repBatch"></select></label>
-          <label class="field">Lecture / subject<select id="repLecture"></select></label>
+          <label class="field">Subject<select id="repLecture"></select></label>
           <label class="field">Students<select id="repStudents"><option value="All">Current and left</option><option value="current">Current only</option><option value="left">Left only</option></select></label>
           <label class="field">Student name<input type="search" id="repName" placeholder="Optional" /></label>
         </div>
@@ -117,7 +116,20 @@
     {% endif %}
 
     <section id="tab-account" class="view">
-      <h1>Account</h1>
+      <h1>{{ 'Settings' if role == 'admin' else 'Account' }}</h1>
+      {% if role == 'admin' %}
+      {% for kind, title in [('standard', 'Standards'), ('subject', 'Subjects')] %}
+      <div class="card manage">
+        <h3>{{ title }}</h3>
+        <form class="addform" data-kind="{{ kind }}">
+          <input name="name" maxlength="40" required aria-label="New {{ kind }}" placeholder="{{ 'e.g. Standard 7' if kind == 'standard' else 'e.g. Maths' }}" />
+          <button class="btn primary" type="submit">Add</button>
+        </form>
+        <ul class="chips" id="{{ kind }}Chips" data-kind="{{ kind }}"></ul>
+      </div>
+      {% endfor %}
+      <h3>Passwords</h3>
+      {% endif %}
       <form class="card pwform" data-role="">
         <h3>Change your password</h3>
         <label class="field">Current password<input type="password" name="current" autocomplete="current-password" required /></label>

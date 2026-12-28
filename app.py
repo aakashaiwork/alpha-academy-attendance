@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import io
 import os
+import re
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -31,6 +32,7 @@ app = Flask(
     static_folder=os.path.join(BASE_DIR, "static"),
 )
 
+# Starting list only. The Admin adds and removes standards and subjects in the app.
 DEFAULT_STANDARDS = [
     "Standard 8",
     "Standard 9",
@@ -168,7 +170,24 @@ def init_db():
                 "CREATE TABLE IF NOT EXISTS users (role TEXT PRIMARY KEY, "
                 "password_hash TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1)"
             )
+            run(cur, "CREATE TABLE IF NOT EXISTS options (kind TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (kind, name))")
+            if not fetch(cur, "SELECT name FROM options LIMIT 1"):
+                for kind, name in [("standard", n) for n in DEFAULT_STANDARDS] + [("subject", "General")]:
+                    run(cur, "INSERT INTO options (kind, name) VALUES (?, ?)", (kind, name))
     _DB_INITIALIZED = True
+
+
+def natural_key(name):
+    """Standard 9 sorts before Standard 10."""
+    digits = re.search(r"\d+", name)
+    return (int(digits.group()) if digits else 999, name.lower())
+
+
+def options(cur, kind):
+    names = [r["name"] for r in fetch(cur, "SELECT name FROM options WHERE kind = ?", (kind,))]
+    if kind == "subject":
+        return sorted(names, key=lambda n: (n != "General", n.lower()))
+    return sorted(names, key=natural_key)
 
 
 # ---------- login ----------
@@ -283,24 +302,63 @@ def index():
 def get_config():
     storage = "postgres" if USE_POSTGRES else ("sqlite_temp" if IS_VERCEL else "sqlite_local")
     with db() as cur:
-        lectures = [r["lecture"] for r in fetch(cur, "SELECT DISTINCT lecture FROM attendance ORDER BY lecture")]
+        standards = options(cur, "standard")
+        subjects = options(cur, "subject")
+        # Reports also offer names that were removed but still have history.
+        used_lectures = {r["lecture"] for r in fetch(cur, "SELECT DISTINCT lecture FROM attendance")}
+        used_standards = {r["standard"] for r in fetch(cur, "SELECT DISTINCT standard FROM students")}
     return jsonify(
         {
-            "standards": DEFAULT_STANDARDS,
+            "standards": standards,
+            "subjects": subjects,
+            "report_standards": sorted(used_standards | set(standards), key=natural_key),
             "batches": DEFAULT_BATCHES,
-            "lectures": lectures,
+            "lectures": sorted(used_lectures | set(subjects), key=str.lower),
             "today": today_ist().isoformat(),
             "storage": storage,
         }
     )
 
 
+# ---------- standards and subjects (Admin only) ----------
+OPTION_KINDS = {"standard": "Standard", "subject": "Subject"}
+
+
+@app.route("/api/options/<kind>", methods=["POST", "DELETE"])
+def change_option(kind):
+    if kind not in OPTION_KINDS:
+        return jsonify({"error": "Unknown list."}), 404
+    label = OPTION_KINDS[kind]
+    name = " ".join(str((request.get_json(silent=True) or {}).get("name", "")).split())
+    if not name or len(name) > 40:
+        return jsonify({"error": f"Enter a {label.lower()} name of up to 40 characters."}), 400
+    with db() as cur:
+        existing = options(cur, kind)
+        if request.method == "POST":
+            if name.lower() in (n.lower() for n in existing) or name.lower() == "all":
+                return jsonify({"error": f"{label} '{name}' already exists."}), 409
+            run(cur, "INSERT INTO options (kind, name) VALUES (?, ?)", (kind, name))
+            return jsonify({"message": f"{label} added."}), 201
+        if name not in existing:
+            return jsonify({"error": f"{label} not found."}), 404
+        if kind == "subject" and name == "General":
+            return jsonify({"error": "'General' is the default and stays."}), 409
+        if kind == "standard":
+            count = fetch(cur, "SELECT COUNT(*) AS n FROM students WHERE standard = ? AND left_on = ''", (name,))[0]["n"]
+            if count:
+                return jsonify({"error": f"{count} current student(s) are in {name}. Move them or mark them as left first."}), 409
+            if len(existing) == 1:
+                return jsonify({"error": "Keep at least one standard."}), 409
+        run(cur, "DELETE FROM options WHERE kind = ? AND name = ?", (kind, name))
+    return jsonify({"message": f"{label} removed. Past records are kept."})
+
+
 # ---------- students ----------
-def student_fields(data):
+def student_fields(data, standards):
     fields = {k: str(data.get(k, "")).strip() for k in ("roll_no", "name", "standard", "batch", "parent_phone")}
     if not fields["roll_no"] or not fields["name"]:
         return None, "Roll number and student name are required."
-    if fields["standard"] not in DEFAULT_STANDARDS or fields["batch"] not in DEFAULT_BATCHES:
+    if fields["standard"] not in standards or fields["batch"] not in DEFAULT_BATCHES:
         return None, "Standard or batch is not valid."
     return fields, None
 
@@ -336,7 +394,9 @@ def list_students():
 
 @app.route("/api/students", methods=["POST"])
 def add_student():
-    fields, error = student_fields(request.get_json(silent=True) or {})
+    with db() as cur:
+        standards = options(cur, "standard")
+    fields, error = student_fields(request.get_json(silent=True) or {}, standards)
     if error:
         return jsonify({"error": error}), 400
     try:
@@ -352,7 +412,11 @@ def add_student():
 
 @app.route("/api/students/<int:student_id>", methods=["PUT"])
 def update_student(student_id):
-    fields, error = student_fields(request.get_json(silent=True) or {})
+    with db() as cur:
+        standards = options(cur, "standard")
+        # A student may keep a standard that has since been removed.
+        standards += [r["standard"] for r in fetch(cur, "SELECT standard FROM students WHERE id = ?", (student_id,))]
+    fields, error = student_fields(request.get_json(silent=True) or {}, standards)
     if error:
         return jsonify({"error": error}), 400
     try:
@@ -389,6 +453,9 @@ def mark_left(student_id):
 def rejoin(student_id):
     try:
         with db() as cur:
+            rows = fetch(cur, "SELECT standard FROM students WHERE id = ?", (student_id,))
+            if rows and rows[0]["standard"] not in options(cur, "standard"):
+                return jsonify({"error": f"Add '{rows[0]['standard']}' again or edit the student's standard first."}), 409
             run(cur, "UPDATE students SET left_on = '', left_reason = '' WHERE id = ?", (student_id,))
     except Exception as exc:
         if is_duplicate(exc):
@@ -410,7 +477,7 @@ def delete_student(student_id):
 # ---------- attendance ----------
 @app.route("/api/attendance", methods=["GET"])
 def get_attendance():
-    standard = request.args.get("standard", DEFAULT_STANDARDS[0]).strip()
+    standard = request.args.get("standard", "").strip()
     batch = request.args.get("batch", "All").strip()
     att_date = request.args.get("date", "").strip() or today_ist().isoformat()
     lecture = request.args.get("lecture", "").strip() or "General"
@@ -519,8 +586,7 @@ def overview():
                ORDER BY s.standard, s.batch, s.name""",
             (day,),
         )
-    order = {name: i for i, name in enumerate(DEFAULT_STANDARDS)}
-    classes.sort(key=lambda r: order.get(r["standard"], 99))
+    classes.sort(key=lambda r: natural_key(r["standard"]))
     return jsonify({"date": day, "classes": classes, "left": left, "lectures": lectures, "absentees": absentees})
 
 
@@ -546,8 +612,8 @@ def build_report(args):
         conditions.append("s.standard LIKE ?")
         params.append(f"%({course})")
     elif course == "School":
-        conditions.append("s.standard IN (?, ?, ?)")
-        params.extend(DEFAULT_STANDARDS[:3])
+        conditions.append("s.standard NOT LIKE ? AND s.standard NOT LIKE ?")
+        params.extend(["%(Science)", "%(Commerce)"])
     status = args.get("students", "All")
     if status == "current":
         conditions.append("s.left_on = ''")

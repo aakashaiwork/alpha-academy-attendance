@@ -67,6 +67,55 @@ function fill(select, items, allLabel) {
   select.innerHTML = (allLabel ? `<option value="All">${allLabel}</option>` : "") + items.map((v) => `<option>${esc(v)}</option>`).join("");
 }
 
+// Select a value even if it has since been removed from the list.
+function choose(select, value) {
+  if (![...select.options].some((o) => o.value === value)) select.add(new Option(value, value));
+  select.value = value;
+}
+
+/* ---------- standards and subjects ---------- */
+function refill(select, items, allLabel) {
+  const chosen = select.value;
+  fill(select, items, allLabel);
+  if ([...select.options].some((o) => o.value === chosen)) select.value = chosen;
+}
+
+function applyLists(cfg) {
+  refill($("attStandard"), cfg.standards);
+  refill($("attLecture"), cfg.subjects);
+  if (!isAdmin) return;
+  refill($("stuStandard"), cfg.standards);
+  refill($("stuFilter"), cfg.report_standards, "All standards");
+  refill($("repStandard"), cfg.report_standards, "All standards");
+  refill($("repLecture"), cfg.lectures, "All subjects");
+  [["standard", cfg.standards], ["subject", cfg.subjects]].forEach(([kind, names]) => {
+    $(`${kind}Chips`).innerHTML = names.map((n) => (kind === "subject" && n === "General"
+      ? `<li class="fixed">${esc(n)}</li>`
+      : `<li>${esc(n)}<button type="button" data-name="${esc(n)}" aria-label="Remove ${esc(n)}">&times;</button></li>`)).join("");
+  });
+}
+
+const refreshLists = async () => applyLists(await api("/api/config"));
+
+async function addOption(event) {
+  event.preventDefault();
+  const form = event.target;
+  await api(`/api/options/${form.dataset.kind}`, { name: form.elements.name.value });
+  form.reset();
+  toast("Added");
+  await refreshLists();
+}
+
+async function removeOption(event) {
+  const { name } = event.target.dataset;
+  if (!name) return;
+  const kind = event.currentTarget.dataset.kind;
+  if (!(await ask(`Remove ${name}?`, `It will no longer be offered as a ${kind}. Past attendance and reports are kept.`, "Remove"))) return;
+  await api(`/api/options/${kind}`, { name }, "DELETE");
+  toast("Removed");
+  await refreshLists();
+}
+
 function countUp(el, to) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches || !to) return (el.textContent = to);
   const start = performance.now();
@@ -79,7 +128,7 @@ function countUp(el, to) {
 }
 
 /* ---------- attendance register ---------- */
-const lectureName = () => $("attLecture").value.trim() || "General";
+const lectureName = () => $("attLecture").value || "General";
 const currentKey = () => JSON.stringify([$("attStandard").value, $("attBatch").value, $("attDate").value, lectureName()]);
 
 async function loadRegister() {
@@ -156,10 +205,10 @@ async function sessionAction(event) {
   const s = sessions[fix ?? remove];
   if (!s) return;
   if (fix !== undefined) {
-    $("attStandard").value = s.standard;
+    choose($("attStandard"), s.standard);
     $("attBatch").value = s.batch;
     $("attDate").value = s.date;
-    $("attLecture").value = s.lecture;
+    choose($("attLecture"), s.lecture);
     await loadRegister();
     $("tab-attendance").scrollIntoView({ behavior: "smooth" });
     toast("Change the wrong marks, then tap Save correction");
@@ -217,7 +266,8 @@ function drawStudents() {
 function openStudentForm(s) {
   editingId = s ? s.id : null;
   $("studentForm").reset();
-  if (s) [["stuRoll", s.roll_no], ["stuName", s.name], ["stuStandard", s.standard], ["stuBatch", s.batch], ["stuPhone", s.parent_phone]].forEach(([id, v]) => ($(id).value = v));
+  if (s) [["stuRoll", s.roll_no], ["stuName", s.name], ["stuBatch", s.batch], ["stuPhone", s.parent_phone]].forEach(([id, v]) => ($(id).value = v));
+  if (s) choose($("stuStandard"), s.standard);
   $("formTitle").textContent = s ? "Edit student" : "New student";
   $("stuSubmit").textContent = s ? "Save changes" : "Add student";
   $("studentDialog").showModal();
@@ -313,8 +363,8 @@ const loaders = {
   overview: () => loadOverview(),
   attendance: () => Promise.all([dirty ? null : loadRegister(), loadSessions()]),
   students: () => loadStudents(),
-  reports: () => loadLectures(),
-  account: () => {},
+  reports: () => refreshLists(),
+  account: () => (isAdmin ? refreshLists() : null),
 };
 
 function movePill() {
@@ -331,13 +381,6 @@ function openTab(tab) {
   loaders[tab]();
 }
 
-async function loadLectures() {
-  const cfg = await api("/api/config");
-  const chosen = $("repLecture").value;
-  fill($("repLecture"), cfg.lectures, "All lectures");
-  if (cfg.lectures.includes(chosen)) $("repLecture").value = chosen;
-}
-
 async function init() {
   movePill();
   addEventListener("resize", movePill);
@@ -352,12 +395,10 @@ async function init() {
   const cfg = await api("/api/config");
   today = cfg.today;
   $("storageBanner").hidden = cfg.storage !== "sqlite_temp";
-  fill($("attStandard"), cfg.standards);
   fill($("attBatch"), cfg.batches, "All");
   $("attDate").value = $("attDate").max = today;
-  $("lectureList").innerHTML = cfg.lectures.map((l) => `<option value="${esc(l)}">`).join("");
+  applyLists(cfg);
   ["attStandard", "attBatch", "attDate", "attLecture"].forEach((id) => $(id).addEventListener("change", loadRegister));
-  $("attLecture").addEventListener("input", () => ($("saveBar").hidden = true));
   $("register").addEventListener("click", (e) => {
     const b = e.target.closest(".mark");
     if (b) { setStatus(Number(b.dataset.i), b.dataset.status); updateMeter(); }
@@ -371,12 +412,10 @@ async function init() {
 
   if (!isAdmin) return Promise.all([loadRegister(), loadSessions()]);
 
-  fill($("stuStandard"), cfg.standards);
   fill($("stuBatch"), cfg.batches);
-  fill($("stuFilter"), cfg.standards, "All standards");
-  fill($("repStandard"), cfg.standards, "All standards");
   fill($("repBatch"), cfg.batches, "All batches");
-  fill($("repLecture"), cfg.lectures, "All lectures");
+  document.querySelectorAll(".addform").forEach((f) => f.addEventListener("submit", addOption));
+  document.querySelectorAll(".chips").forEach((c) => c.addEventListener("click", removeOption));
   const year = Number(today.slice(0, 4));
   fill($("repYear"), Array.from({ length: 6 }, (_, i) => year - i));
   $("repDay").value = $("ovDate").value = today;
