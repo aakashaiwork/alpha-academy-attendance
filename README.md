@@ -67,5 +67,8 @@ Set these in Vercel **Settings → Environment Variables**, then redeploy:
 | `SECRET_KEY` | Any long random text |
 | `DATABASE_URL` | Supabase **Transaction pooler** connection string |
 
-Run `db/supabase.sql` once in the Supabase SQL editor before first use.
+Run `db/supabase.sql`, then `db/002_left_students_and_passwords.sql`, once each in the Supabase SQL editor before first use.
 Locally: `ADMIN_PASSWORD=a ASSISTANT_PASSWORD=b python app.py` (uses SQLite).
+
+The environment passwords are only the starting passwords. Both logins can change theirs under **Account**.
+If the admin password is forgotten, delete the `admin` row in `academy.users` to fall back to the Vercel value.

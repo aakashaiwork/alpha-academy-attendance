@@ -3,20 +3,32 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#17245c" />
+  <meta name="theme-color" content="#120f33" />
   <link rel="manifest" href="/static/manifest.json" />
   <link rel="icon" href="/static/icon-192.png" />
   <link rel="apple-touch-icon" href="/static/icon-180.png" />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Mukta:wght@400;600;700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
   <link rel="stylesheet" href="/static/style.css" />
-  <title>Alpha Academy — Login</title>
+  <title>Alpha Academy — Log in</title>
 </head>
 <body class="login">
-  <main class="login-box">
-    <h1>Alpha Academy</h1>
-    <p>Attendance register</p>
-    <form method="post" action="/login">
-      <fieldset class="roles">
+  <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+  <main class="login-grid">
+    <section class="hero">
+      <h1>Alpha Academy</h1>
+      <p>Every class, every student, marked in seconds.</p>
+      <div class="orbit" aria-hidden="true">
+        <svg viewBox="0 0 200 200">
+          <circle class="track" cx="100" cy="100" r="78" />
+          <circle class="arc" cx="100" cy="100" r="78" />
+          <path class="tick" d="M68 103l22 22 44-48" />
+        </svg>
+        <span class="chip c1">P</span><span class="chip c2">A</span><span class="chip c3">L</span>
+      </div>
+    </section>
+    <form class="glass" method="post" action="/login">
+      <h2>Welcome back</h2>
+      <fieldset class="seg roles">
         <legend>Log in as</legend>
         <label><input type="radio" name="role" value="assistant" {% if role != 'admin' %}checked{% endif %} /><span>Assistant</span></label>
         <label><input type="radio" name="role" value="admin" {% if role == 'admin' %}checked{% endif %} /><span>Admin</span></label>

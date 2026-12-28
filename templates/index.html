@@ -2,33 +2,32 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#17245c" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#120f33" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="/static/manifest.json" />
   <link rel="icon" href="/static/icon-192.png" />
   <link rel="apple-touch-icon" href="/static/icon-180.png" />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Mukta:wght@400;600;700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
   <link rel="stylesheet" href="/static/style.css" />
-  <title>Alpha Academy — {{ 'Admin panel' if role == 'admin' else 'Attendance' }}</title>
+  <title>Alpha Academy — {{ 'Admin' if role == 'admin' else 'Assistant' }}</title>
 </head>
-<body data-role="{{ role }}">
-  <header class="top">
-    <div>
-      <h1>Alpha Academy</h1>
-      <p>{{ 'Admin panel' if role == 'admin' else 'Assistant: attendance' }}</p>
-    </div>
-    <form method="post" action="/logout"><button class="btn ghost" type="submit">Log out</button></form>
-  </header>
-
-  {% if role == 'admin' %}
-  <nav class="tabs" aria-label="Admin sections">
-    <button data-tab="overview" class="active">Overview</button>
-    <button data-tab="attendance">Attendance</button>
-    <button data-tab="students">Students</button>
-    <button data-tab="reports">Reports</button>
-  </nav>
-  {% endif %}
+<body class="app" data-role="{{ role }}">
+  <aside class="rail">
+    <div class="brand"><span class="logo">A</span><div><b>Alpha Academy</b><small>{{ 'Admin panel' if role == 'admin' else 'Assistant' }}</small></div></div>
+    <nav class="nav" aria-label="Sections">
+      <span class="pill" aria-hidden="true"></span>
+      {% if role == 'admin' %}
+      <button data-tab="overview" class="active"><svg viewBox="0 0 24 24"><path d="M4 13h6V4H4zM14 20h6V4h-6zM4 20h6v-4H4z"/></svg>Overview</button>
+      {% endif %}
+      <button data-tab="attendance" class="{{ '' if role == 'admin' else 'active' }}"><svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8M20 12v7a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1h10"/></svg>Attendance</button>
+      {% if role == 'admin' %}
+      <button data-tab="students"><svg viewBox="0 0 24 24"><path d="M16 20v-2a4 4 0 00-4-4H7a4 4 0 00-4 4v2M9.500 10a3.500 3.500 0 100-7 3.500 3.500 0 000 7M21 20v-2a4 4 0 00-3-3.900M15.500 3.100a3.500 3.500 0 010 6.800"/></svg>Students</button>
+      <button data-tab="reports"><svg viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 16v-5M13 16V8M18 16v-7"/></svg>Reports</button>
+      {% endif %}
+      <button data-tab="account"><svg viewBox="0 0 24 24"><path d="M6 11V8a6 6 0 0112 0v3M5 11h14v9H5zM12 14v3"/></svg>Account</button>
+    </nav>
+  </aside>
 
   <div id="toast" role="status" aria-live="polite"></div>
 
@@ -37,28 +36,33 @@
 
     {% if role == 'admin' %}
     <section id="tab-overview" class="view active">
-      <div class="view-head">
-        <h2>Daily summary</h2>
-        <input type="date" id="ovDate" aria-label="Date" />
+      <div class="banner">
+        <div>
+          <h1 id="greeting">Daily summary</h1>
+          <p id="ovCaption"></p>
+          <input type="date" id="ovDate" aria-label="Date" />
+        </div>
+        <div class="donut" id="donut"><svg viewBox="0 0 120 120"><circle class="track" cx="60" cy="60" r="50"/><circle class="arc" cx="60" cy="60" r="50"/></svg><div><b id="donutValue">0%</b><small>present</small></div></div>
       </div>
-      <div class="totals" id="ovTotals"></div>
-      <h3>Attendance taken</h3>
-      <div id="ovLectures" class="list"></div>
-      <h3>Absent students</h3>
-      <div id="ovAbsent" class="list"></div>
-      <h3>Class-wise students</h3>
-      <div id="ovClasses" class="list"></div>
+      <div class="stats" id="ovTotals"></div>
+      <div class="columns">
+        <div><h3>Attendance taken</h3><div id="ovLectures" class="stack"></div></div>
+        <div><h3>Absent students</h3><div id="ovAbsent" class="stack"></div><h3>Students by standard</h3><div id="ovClasses" class="stack"></div></div>
+      </div>
     </section>
     {% endif %}
 
     <section id="tab-attendance" class="view {{ '' if role == 'admin' else 'active' }}">
-      <div class="panel filters">
+      <h1>Attendance</h1>
+      <div class="card grid">
         <label class="field">Standard<select id="attStandard"></select></label>
         <label class="field">Batch<select id="attBatch"></select></label>
         <label class="field">Date<input type="date" id="attDate" /></label>
-        <label class="field">Lecture<input type="text" id="attLecture" value="General" /></label>
+        <label class="field">Lecture / subject<input type="text" id="attLecture" value="General" list="lectureList" /></label>
+        <datalist id="lectureList"></datalist>
       </div>
       <div class="bulk" id="bulk" hidden>
+        <p id="sheetState"></p>
         <button class="btn" data-all="Present">All present</button>
         <button class="btn" data-all="Absent">All absent</button>
       </div>
@@ -68,43 +72,104 @@
         <p id="counts"></p>
         <button class="btn primary" id="saveBtn">Save attendance</button>
       </div>
+      <h3>Recently saved: correct a mistake</h3>
+      <div id="sessions" class="stack"></div>
     </section>
 
     {% if role == 'admin' %}
     <section id="tab-students" class="view">
-      <form class="panel" id="studentForm">
-        <h2 id="formTitle">New student</h2>
-        <div class="filters">
-          <label class="field">Roll no<input id="stuRoll" required /></label>
-          <label class="field">Student name<input id="stuName" required /></label>
-          <label class="field">Standard<select id="stuStandard"></select></label>
-          <label class="field">Batch<select id="stuBatch"></select></label>
-          <label class="field span">Parent phone (optional)<input id="stuPhone" type="tel" /></label>
-        </div>
-        <div class="bulk">
-          <button class="btn primary" type="submit" id="stuSubmit">Add student</button>
-          <button class="btn" type="button" id="stuCancel" hidden>Cancel</button>
-        </div>
-      </form>
-      <div class="view-head">
-        <h2>Students</h2>
-        <select id="stuFilter" aria-label="Standard filter"></select>
+      <div class="head"><h1>Students</h1><button class="btn primary" id="addBtn">+ Add student</button></div>
+      <div class="seg" id="statusSeg">
+        <label><input type="radio" name="status" value="current" checked /><span>Current</span></label>
+        <label><input type="radio" name="status" value="left" /><span>Left</span></label>
       </div>
-      <input type="search" id="stuSearch" placeholder="Search by name or roll number" aria-label="Search students" />
-      <div id="studentsList" class="list"></div>
+      <div class="grid tools">
+        <input type="search" id="stuSearch" placeholder="Search by name or roll number" aria-label="Search students" />
+        <select id="stuFilter" aria-label="Standard"></select>
+      </div>
+      <div id="studentsList" class="stack"></div>
     </section>
 
     <section id="tab-reports" class="view">
-      <div class="panel filters">
-        <label class="field">Standard<select id="repStandard"></select></label>
-        <label class="field">Batch<select id="repBatch"></select></label>
-        <label class="field span">Month<input type="month" id="repMonth" /></label>
-        <button class="btn primary span" id="csvBtn" type="button">Download CSV</button>
-      </div>
-      <div class="table-wrap" id="reportsWrap"></div>
+      <h1>Reports</h1>
+      <form class="card" id="reportForm">
+        <fieldset class="seg" id="periodSeg">
+          <legend>Period</legend>
+          <label><input type="radio" name="period" value="day" /><span>Day</span></label>
+          <label><input type="radio" name="period" value="month" checked /><span>Month</span></label>
+          <label><input type="radio" name="period" value="year" /><span>Year</span></label>
+        </fieldset>
+        <div class="grid">
+          <label class="field" id="pickDay" hidden>Date<input type="date" id="repDay" /></label>
+          <label class="field" id="pickMonth">Month<input type="month" id="repMonth" /></label>
+          <label class="field" id="pickYear" hidden>Year<select id="repYear"></select></label>
+          <label class="field">Course<select id="repCourse"><option value="All">All courses</option><option value="School">School (Std 8 to 10)</option><option>Science</option><option>Commerce</option></select></label>
+          <label class="field">Standard<select id="repStandard"></select></label>
+          <label class="field">Batch<select id="repBatch"></select></label>
+          <label class="field">Lecture / subject<select id="repLecture"></select></label>
+          <label class="field">Students<select id="repStudents"><option value="All">Current and left</option><option value="current">Current only</option><option value="left">Left only</option></select></label>
+          <label class="field">Student name<input type="search" id="repName" placeholder="Optional" /></label>
+        </div>
+        <div class="actions"><button class="btn primary" type="submit">Show report</button><button class="btn" type="button" id="csvBtn">Download CSV</button></div>
+      </form>
+      <div id="reportOut"></div>
     </section>
     {% endif %}
+
+    <section id="tab-account" class="view">
+      <h1>Account</h1>
+      <form class="card pwform" data-role="">
+        <h3>Change your password</h3>
+        <label class="field">Current password<input type="password" name="current" autocomplete="current-password" required /></label>
+        <label class="field">New password (at least 8 characters)<input type="password" name="new" autocomplete="new-password" minlength="8" required /></label>
+        <label class="field">Repeat new password<input type="password" name="repeat" autocomplete="new-password" minlength="8" required /></label>
+        <button class="btn primary" type="submit">Change password</button>
+      </form>
+      {% if role == 'admin' %}
+      <form class="card pwform" data-role="assistant">
+        <h3>Set the assistant's password</h3>
+        <label class="field">Your admin password<input type="password" name="current" autocomplete="current-password" required /></label>
+        <label class="field">New assistant password<input type="password" name="new" autocomplete="new-password" minlength="8" required /></label>
+        <label class="field">Repeat new password<input type="password" name="repeat" autocomplete="new-password" minlength="8" required /></label>
+        <button class="btn primary" type="submit">Set password</button>
+      </form>
+      {% endif %}
+      <form method="post" action="/logout"><button class="btn wide" type="submit">Log out</button></form>
+    </section>
   </main>
+
+  {% if role == 'admin' %}
+  <dialog id="studentDialog">
+    <form id="studentForm" method="dialog">
+      <h2 id="formTitle">New student</h2>
+      <div class="grid">
+        <label class="field">Roll number<input id="stuRoll" required /></label>
+        <label class="field">Student name<input id="stuName" required /></label>
+        <label class="field">Standard<select id="stuStandard"></select></label>
+        <label class="field">Batch<select id="stuBatch"></select></label>
+        <label class="field span">Parent phone (optional)<input id="stuPhone" type="tel" /></label>
+      </div>
+      <div class="actions"><button class="btn primary" id="stuSubmit" type="submit">Add student</button><button class="btn" type="button" data-close>Cancel</button></div>
+    </form>
+  </dialog>
+  <dialog id="leaveDialog">
+    <form id="leaveForm" method="dialog">
+      <h2>Mark as left</h2>
+      <p id="leaveWho"></p>
+      <label class="field">Date left<input type="date" id="leftOn" required /></label>
+      <label class="field">Reason (optional)<input id="leftReason" maxlength="200" /></label>
+      <div class="actions"><button class="btn primary" type="submit">Mark as left</button><button class="btn" type="button" data-close>Cancel</button></div>
+    </form>
+  </dialog>
+  {% endif %}
+  <dialog id="confirmDialog">
+    <form method="dialog">
+      <h2 id="confirmTitle"></h2>
+      <p id="confirmText"></p>
+      <div class="actions"><button class="btn danger" value="yes" id="confirmYes">Delete</button><button class="btn" value="no">Cancel</button></div>
+    </form>
+  </dialog>
+  <div id="success" aria-hidden="true"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44"/><path d="M30 52l14 14 28-30"/></svg></div>
   <script src="/static/app.js"></script>
 </body>
 </html>
