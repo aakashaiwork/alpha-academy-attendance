@@ -253,23 +253,76 @@ async function loadSummary() {
       <b>${esc(s.standard.replace("Standard ", "").replace(/\s*\(.*\)$/, ""))}</b><small class="stream">${esc((s.standard.match(/\((.*)\)$/) || [])[1] || "")}</small><small>${s.students} student${s.students === 1 ? "" : "s"}</small><span aria-hidden="true">+</span></button>`).join("");
 }
 
-// "Riya Patel, 98765" per line; a number typed in front ("3. Riya") is ignored.
-const bulkEntries = () => $("bulkNames").value.split("\n").map((line) => {
-  const [name, ...phone] = line.split(",");
-  return { name: name.replace(/^\s*\d+[.)]?\s*/, "").trim(), phone: phone.join(",").trim() };
-}).filter((e) => e.name);
+const bulkRows = () => [...$("bulkRows").children];
 
-function drawPreview() {
+const bulkEntries = () => bulkRows().map((row) => ({
+  name: row.querySelector(".rowName").value.trim(),
+  phone: row.querySelector(".rowPhone").value.trim(),
+})).filter((e) => e.name);
+
+// Roll numbers follow the filled lines; empty lines are not counted.
+function numberRows() {
   const info = summary.find((s) => s.standard === $("bulkStandard").value);
-  const entries = bulkEntries();
-  $("bulkPreview").innerHTML = info ? entries.map((e, i) => `<li value="${info.next_roll + i}">${esc(e.name)}</li>`).join("") : "";
-  $("bulkSubmit").textContent = entries.length > 1 ? `Add ${entries.length} students` : "Add student";
+  let next = info ? info.next_roll : 1;
+  let last = next;
+  for (const row of bulkRows()) {
+    const filled = row.querySelector(".rowName").value.trim();
+    row.querySelector(".rowRoll").textContent = filled ? next : last;
+    if (filled) last = ++next;
+  }
+  const count = bulkEntries().length;
+  $("bulkSubmit").textContent = count > 1 ? `Add ${count} students` : "Add student";
+}
+
+function addRow(name = "", after = null) {
+  const row = document.createElement("li");
+  row.innerHTML = `<span class="rowRoll" title="Roll number"></span>
+    <input class="rowName" maxlength="80" placeholder="Student name" aria-label="Student name" autocomplete="off" enterkeyhint="next">
+    <button type="button" class="btn rowPhoneBtn" aria-expanded="false">+ Phone</button>
+    <input class="rowPhone" type="tel" maxlength="20" placeholder="Parent phone number" aria-label="Parent phone number" autocomplete="off" hidden>`;
+  row.querySelector(".rowName").value = name;
+  if (after) after.after(row); else $("bulkRows").append(row);
+  numberRows();
+  return row;
+}
+
+function togglePhone(event) {
+  const button = event.target.closest(".rowPhoneBtn");
+  if (!button) return;
+  const input = button.parentElement.querySelector(".rowPhone");
+  input.hidden = !input.hidden;
+  button.textContent = input.hidden ? "+ Phone" : "Remove phone";
+  button.setAttribute("aria-expanded", String(!input.hidden));
+  if (input.hidden) input.value = "";
+  else input.focus();
+}
+
+// Enter moves to the next line instead of saving the whole list.
+function nextRow(event) {
+  if (event.key !== "Enter" || event.target.tagName !== "INPUT") return;
+  event.preventDefault();
+  const row = event.target.closest("li");
+  if (!row.querySelector(".rowName").value.trim()) return;
+  const next = row.nextElementSibling || addRow();
+  next.querySelector(".rowName").focus();
+}
+
+// A pasted list becomes one line per name.
+function pasteNames(event) {
+  const lines = event.clipboardData.getData("text").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!event.target.classList.contains("rowName") || lines.length < 2) return;
+  event.preventDefault();
+  let row = event.target.closest("li");
+  event.target.value = lines.shift().slice(0, 80);
+  for (const line of lines) row = addRow(line.slice(0, 80), row);
+  numberRows();
+  row.querySelector(".rowName").focus();
 }
 
 function pickStandard() {
   const info = summary.find((s) => s.standard === $("bulkStandard").value);
   if (info) $("bulkBatch").value = info.batch;
-  drawPreview();
+  numberRows();
 }
 
 async function openBulk(standard) {
@@ -277,10 +330,11 @@ async function openBulk(standard) {
   fill($("bulkStandard"), summary.map((s) => s.standard));
   const wanted = standard || ($("stuFilter").value !== "All" ? $("stuFilter").value : openBulk.last);
   if (summary.some((s) => s.standard === wanted)) $("bulkStandard").value = wanted;
-  $("bulkNames").value = "";
+  $("bulkRows").innerHTML = "";
+  addRow();
   pickStandard();
   $("bulkDialog").showModal();
-  $("bulkNames").focus();
+  $("bulkRows").querySelector(".rowName").focus();
 }
 
 async function submitBulk(event) {
@@ -487,7 +541,11 @@ async function init() {
   });
   $("bulkForm").addEventListener("submit", submitBulk);
   $("bulkStandard").addEventListener("change", pickStandard);
-  $("bulkNames").addEventListener("input", drawPreview);
+  $("bulkRows").addEventListener("input", numberRows);
+  $("bulkRows").addEventListener("click", togglePhone);
+  $("bulkRows").addEventListener("keydown", nextRow);
+  $("bulkRows").addEventListener("paste", pasteNames);
+  $("bulkMore").addEventListener("click", () => addRow().querySelector(".rowName").focus());
   fill($("bulkBatch"), cfg.batches);
   $("studentForm").addEventListener("submit", submitStudent);
   $("leaveForm").addEventListener("submit", submitLeave);
