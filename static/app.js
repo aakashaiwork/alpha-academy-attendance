@@ -244,7 +244,66 @@ async function loadOverview() {
 /* ---------- admin: students ---------- */
 const statusChosen = () => document.querySelector("[name=status]:checked").value;
 
+let summary = [];      // per standard: count, usual batch, next roll number
+
+async function loadSummary() {
+  summary = await api("/api/students/summary");
+  $("standardTiles").innerHTML = summary.map((s, i) => `
+    <button type="button" class="tile" style="--i:${Math.min(i, 14)}" data-standard="${esc(s.standard)}">
+      <b>${esc(s.standard.replace("Standard ", "").replace(/\s*\(.*\)$/, ""))}</b><small class="stream">${esc((s.standard.match(/\((.*)\)$/) || [])[1] || "")}</small><small>${s.students} student${s.students === 1 ? "" : "s"}</small><span aria-hidden="true">+</span></button>`).join("");
+}
+
+// "Riya Patel, 98765" per line; a number typed in front ("3. Riya") is ignored.
+const bulkEntries = () => $("bulkNames").value.split("\n").map((line) => {
+  const [name, ...phone] = line.split(",");
+  return { name: name.replace(/^\s*\d+[.)]?\s*/, "").trim(), phone: phone.join(",").trim() };
+}).filter((e) => e.name);
+
+function drawPreview() {
+  const info = summary.find((s) => s.standard === $("bulkStandard").value);
+  const entries = bulkEntries();
+  $("bulkPreview").innerHTML = info ? entries.map((e, i) => `<li value="${info.next_roll + i}">${esc(e.name)}</li>`).join("") : "";
+  $("bulkSubmit").textContent = entries.length > 1 ? `Add ${entries.length} students` : "Add student";
+}
+
+function pickStandard() {
+  const info = summary.find((s) => s.standard === $("bulkStandard").value);
+  if (info) $("bulkBatch").value = info.batch;
+  drawPreview();
+}
+
+async function openBulk(standard) {
+  await loadSummary();
+  fill($("bulkStandard"), summary.map((s) => s.standard));
+  const wanted = standard || ($("stuFilter").value !== "All" ? $("stuFilter").value : openBulk.last);
+  if (summary.some((s) => s.standard === wanted)) $("bulkStandard").value = wanted;
+  $("bulkNames").value = "";
+  pickStandard();
+  $("bulkDialog").showModal();
+  $("bulkNames").focus();
+}
+
+async function submitBulk(event) {
+  event.preventDefault();
+  const students = bulkEntries();
+  if (!students.length) return toast("Type at least one name.");
+  $("bulkSubmit").disabled = true;
+  try {
+    const standard = $("bulkStandard").value;
+    const r = await api("/api/students/bulk", { standard, batch: $("bulkBatch").value, students });
+    openBulk.last = standard;
+    $("bulkDialog").close();
+    if (r.added) celebrate();
+    toast(r.skipped.length ? `${r.added} added. Already there: ${r.skipped.join(", ")}` : `${r.added} added to ${standard}`);
+    choose($("stuFilter"), standard);
+    await loadStudents();
+  } finally {
+    $("bulkSubmit").disabled = false;
+  }
+}
+
 async function loadStudents() {
+  loadSummary();
   students = await api(`/api/students?${query({ standard: $("stuFilter").value, status: statusChosen() })}`);
   drawStudents();
 }
@@ -421,7 +480,15 @@ async function init() {
   $("repDay").value = $("ovDate").value = today;
   $("repMonth").value = today.slice(0, 7);
   $("ovDate").addEventListener("change", loadOverview);
-  $("addBtn").addEventListener("click", () => openStudentForm(null));
+  $("addBtn").addEventListener("click", () => openBulk());
+  $("standardTiles").addEventListener("click", (e) => {
+    const tile = e.target.closest(".tile");
+    if (tile) openBulk(tile.dataset.standard);
+  });
+  $("bulkForm").addEventListener("submit", submitBulk);
+  $("bulkStandard").addEventListener("change", pickStandard);
+  $("bulkNames").addEventListener("input", drawPreview);
+  fill($("bulkBatch"), cfg.batches);
   $("studentForm").addEventListener("submit", submitStudent);
   $("leaveForm").addEventListener("submit", submitLeave);
   $("statusSeg").addEventListener("change", loadStudents);

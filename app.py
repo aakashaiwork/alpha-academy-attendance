@@ -34,6 +34,13 @@ app = Flask(
 
 # Starting list only. The Admin adds and removes standards and subjects in the app.
 DEFAULT_STANDARDS = [
+    "Standard 1",
+    "Standard 2",
+    "Standard 3",
+    "Standard 4",
+    "Standard 5",
+    "Standard 6",
+    "Standard 7",
     "Standard 8",
     "Standard 9",
     "Standard 10",
@@ -354,6 +361,65 @@ def change_option(kind):
 
 
 # ---------- students ----------
+def next_roll(cur, standard):
+    """One running number per standard. Numbers of students who left are not reused."""
+    rows = fetch(cur, "SELECT roll_no FROM students WHERE standard = ?", (standard,))
+    return max((int(r["roll_no"]) for r in rows if r["roll_no"].isdecimal()), default=0) + 1
+
+
+@app.route("/api/students/summary")
+def students_summary():
+    with db() as cur:
+        names = options(cur, "standard")
+        counts = fetch(cur, "SELECT standard, batch, COUNT(*) AS n FROM students WHERE left_on = '' GROUP BY standard, batch")
+        summary = []
+        for name in names:
+            mine = [r for r in counts if r["standard"] == name]
+            summary.append({
+                "standard": name,
+                "students": sum(r["n"] for r in mine),
+                "batch": max(mine, key=lambda r: r["n"])["batch"] if mine else DEFAULT_BATCHES[0],
+                "next_roll": next_roll(cur, name),
+            })
+    return jsonify(summary)
+
+
+@app.route("/api/students/bulk", methods=["POST"])
+def add_students():
+    """Adds a list of names to one standard and batch, numbering them automatically."""
+    data = request.get_json(silent=True) or {}
+    standard, batch = str(data.get("standard", "")), str(data.get("batch", ""))
+    entries = data.get("students")
+    if not isinstance(entries, list) or not entries or len(entries) > 100:
+        return jsonify({"error": "Enter between 1 and 100 names."}), 400
+    added, skipped = [], []
+    try:
+        with db() as cur:
+            if standard not in options(cur, "standard") or batch not in DEFAULT_BATCHES:
+                return jsonify({"error": "Standard or batch is not valid."}), 400
+            rows = fetch(cur, "SELECT name FROM students WHERE standard = ? AND left_on = ''", (standard,))
+            taken = {r["name"].lower() for r in rows}
+            roll = next_roll(cur, standard)
+            for entry in entries:
+                name = " ".join(str(entry.get("name", "")).split())[:80]
+                if not name:
+                    continue
+                if name.lower() in taken:
+                    skipped.append(name)
+                    continue
+                run(cur, "INSERT INTO students (roll_no, name, standard, batch, parent_phone) VALUES (?, ?, ?, ?, ?)",
+                    (str(roll), name, standard, batch, str(entry.get("phone", "")).strip()[:20]))
+                taken.add(name.lower())
+                added.append(name)
+                roll += 1
+    except Exception as exc:
+        if is_duplicate(exc):
+            return jsonify({"error": "The list changed while saving. Please try again."}), 409
+        raise
+    return jsonify({"added": len(added), "skipped": skipped}), 201
+
+
+# ---------- student editing ----------
 def student_fields(data, standards):
     fields = {k: str(data.get(k, "")).strip() for k in ("roll_no", "name", "standard", "batch", "parent_phone")}
     if not fields["roll_no"] or not fields["name"]:

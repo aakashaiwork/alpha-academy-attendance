@@ -77,7 +77,9 @@
 
     {% if role == 'admin' %}
     <section id="tab-students" class="view">
-      <div class="head"><h1>Students</h1><button class="btn primary" id="addBtn">+ Add student</button></div>
+      <div class="head"><h1>Students</h1><button class="btn primary" id="addBtn">+ Add students</button></div>
+      <p class="hint">Tap a standard, type the names, and roll numbers are given automatically.</p>
+      <div class="tiles" id="standardTiles"></div>
       <div class="seg" id="statusSeg">
         <label><input type="radio" name="status" value="current" checked /><span>Current</span></label>
         <label><input type="radio" name="status" value="left" /><span>Left</span></label>
@@ -161,6 +163,19 @@
         <label class="field span">Parent phone (optional)<input id="stuPhone" type="tel" /></label>
       </div>
       <div class="actions"><button class="btn primary" id="stuSubmit" type="submit">Add student</button><button class="btn" type="button" data-close>Cancel</button></div>
+    </form>
+  </dialog>
+  <dialog id="bulkDialog">
+    <form id="bulkForm" method="dialog">
+      <h2>Add students</h2>
+      <div class="grid">
+        <label class="field">Standard<select id="bulkStandard"></select></label>
+        <label class="field">Batch<select id="bulkBatch"></select></label>
+        <label class="field span">Names, one per line. Parent phone is optional after a comma.
+          <textarea id="bulkNames" rows="6" placeholder="Riya Patel&#10;Aman Shah, 9876543210" required></textarea></label>
+      </div>
+      <ol class="preview" id="bulkPreview"></ol>
+      <div class="actions"><button class="btn primary" id="bulkSubmit" type="submit">Add students</button><button class="btn" type="button" data-close>Cancel</button></div>
     </form>
   </dialog>
   <dialog id="leaveDialog">
